@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Send 0.01 SOL (Mainnet)</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:"Segoe UI",Tahoma,Geneva,Verdana,sans-serif}
+body{background:linear-gradient(135deg,#0f0f0f 0%,#1a1a1a 100%);color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.container{max-width:500px;width:100%;background:rgba(30,30,30,.8);border-radius:16px;padding:30px;box-shadow:0 8px 32px rgba(0,0,0,.5);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1)}
+h1{text-align:center;margin-bottom:20px;color:#9945ff;font-size:2rem}
+button{width:100%;padding:15px;border:none;border-radius:12px;background:linear-gradient(90deg,#9945ff 0%,#14b8a6 100%);color:#fff;font-size:1rem;cursor:pointer;transition:all .3s;margin-bottom:15px}
+button:hover{transform:translateY(-2px);box-shadow:0 5px 15px rgba(153,69,255,.5)}
+button:disabled{background:#555;cursor:not-allowed;transform:none;box-shadow:none}
+.status,.result{text-align:center;margin-top:20px;padding:15px;border-radius:12px;background:rgba(255,255,255,.05);font-size:.9rem;color:#ccc;word-break:break-word}
+input{width:100%;padding:12px;border-radius:8px;border:none;margin-bottom:10px;font-size:.9rem;color:#000;background:#fff}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Send 0.01 SOL (Mainnet)</h1>
+
+  <button id="connectBtn">Connect Phantom</button>
+  <input id="recipient" placeholder="Your address will appear here" readonly>
+  <button id="sendBtn" disabled>Send 0.01 SOL</button>
+
+  <div class="status" id="status">Click “Connect” first.</div>
+  <div class="result" id="result"></div>
+</div>
+
+<script src="https://unpkg.com/@solana/web3.js@latest/lib/index.iife.min.js"></script>
+<script>
+const MAINNET_RPC = "https://mainnet.helius-rpc.com/?api-key=16c003c2-609e-43d8-a08e-54aa99423e30";
+const connectBtn = document.getElementById('connectBtn');
+const sendBtn    = document.getElementById('sendBtn');
+const statusDiv  = document.getElementById('status');
+const resultDiv  = document.getElementById('result');
+const recipient  = document.getElementById('recipient');
+
+let provider = null;
+let connection = null;
+
+const setStatus = txt => statusDiv.textContent = txt;
+const setResult = txt => resultDiv.textContent = txt;
+
+/* ---------- connect ---------- */
+connectBtn.onclick = async () => {
+  try {
+    if (!window.solana?.isPhantom) return setStatus("Phantom not found");
+
+    setStatus("Connecting…");
+    connectBtn.disabled = true;
+
+    connection = new solanaWeb3.Connection(MAINNET_RPC, "confirmed");
+    const resp = await window.solana.connect();
+    provider = resp;
+
+    recipient.value = resp.publicKey.toString(); // show user address
+    setStatus("Wallet connected");
+    sendBtn.disabled = false;
+    connectBtn.textContent = "Connected";
+  } catch (err) {
+    setStatus("Connection failed: " + err.message);
+    connectBtn.disabled = false;
+  }
+};
+
+/* ---------- send ---------- */
+sendBtn.onclick = async () => {
+  try {
+    sendBtn.disabled = true;
+    setStatus("Preparing transaction…");
+
+    const tx = new solanaWeb3.Transaction().add(
+      solanaWeb3.SystemProgram.transfer({
+        fromPubkey: provider.publicKey,
+        toPubkey: provider.publicKey, // send **to my own** address (change if you want)
+        lamports: 0.01 * solanaWeb3.LAMPORTS_PER_SOL
+      })
+    );
+
+    tx.feePayer = provider.publicKey;
+    tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
+
+    const signed = await window.solana.signAndSendTransaction(tx);
+    await connection.confirmTransaction(signed.signature, "confirmed");
+
+    setResult("Success! Tx: " + signed.signature);
+    setStatus("Transaction confirmed");
+  } catch (err) {
+    setResult("Send failed: " + err.message);
+    setStatus("Send aborted");
+  } finally {
+    sendBtn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
